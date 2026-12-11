@@ -4,6 +4,9 @@
     $nitCliente  = $nitCliente ?? null;
     $embedParams = $embedParams ?? [];
     $radicadoOk  = $radicadoOk ?? null;
+    // Enlace general (sin NIT): solo formulario, sin historial ni contadores
+    $abierto     = $embed && !$nitCliente;
+    $puedeGestionar = !$embed && in_array((int) ($usuario->rol ?? 0), [1, 2]);
 
     // Datos del modal de éxito (interno: sesión · embebido: ?radicado= validado contra el NIT)
     $exitoRadicado = $radicadoOk->radicado ?? session('pqrs_radicado');
@@ -22,7 +25,7 @@
     <link href="{{ asset('vendor/fontawesome-free/css/all.min.css') }}" rel="stylesheet">
     <link href="{{ asset('css/sb-admin-2.min.css') }}" rel="stylesheet">
     {{-- Copia local y diferida: no bloquea el primer pintado de la página (antes venía de un CDN externo) --}}
-    <script src="{{ asset('vendor/papel/sweetalert2-11.10.5.all.min.js') }}" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11" defer></script>
 
     <style>
         :root {
@@ -105,6 +108,8 @@
         .page-link:hover { color: #A8284A; }
         .pq-sub { opacity: .85; margin: 6px 0 22px; font-size: .92rem; max-width: 620px; }
 
+        .pq-mis { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; padding: 10px 18px; border-radius: 12px; background: #fff; color: #A8284A; font-weight: 800; font-size: .88rem; text-decoration: none; box-shadow: 0 6px 16px rgba(0,0,0,.18); }
+        .pq-mis:hover { color: #CC3366; text-decoration: none; transform: translateY(-1px); }
         .pq-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; position: relative; z-index: 1; }
         .pq-stat {
             background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22); border-radius: 14px;
@@ -597,19 +602,24 @@
                         <span class="pq-brand-sep d-none d-sm-block"></span>
                         <div>
                             <div class="pq-crumb">Silogtran / <b>PQRS</b>
-                                @if($embed)<span class="pq-nit"><i class="fas fa-building"></i> NIT {{ $nitCliente }}</span>@endif
+                                @if($embed && $nitCliente)<span class="pq-nit"><i class="fas fa-building"></i> NIT {{ $nitCliente }}</span>@endif
                             </div>
                             <h1 class="pq-title"><i class="fas fa-headset"></i> Centro PQRS <span class="tag">SILOGTRAN</span></h1>
                         </div>
                     </div>
                     <p class="pq-sub">Radica peticiones, quejas, reclamos y sugerencias relacionadas con la operación de transporte. Te asignaremos un número de radicado para su seguimiento.</p>
 
+                    @if($abierto)
+                        <a href="{{ route('mis-solicitudes') }}" class="pq-mis"><i class="fas fa-folder-open"></i> Consultar mis solicitudes</a>
+                    @endif
+                    @unless($abierto)
                     <div class="pq-stats">
                         <div class="pq-stat"><i class="fas fa-inbox"></i><div class="n" data-count="{{ $stats['total'] }}">0</div><div class="l">Total radicadas</div></div>
                         <div class="pq-stat"><i class="fas fa-paper-plane"></i><div class="n" data-count="{{ $stats['radicado'] }}">0</div><div class="l">Radicadas</div></div>
                         <div class="pq-stat"><i class="fas fa-spinner"></i><div class="n" data-count="{{ $stats['gestion'] }}">0</div><div class="l">En gestión</div></div>
                         <div class="pq-stat"><i class="fas fa-check-double"></i><div class="n" data-count="{{ $stats['cerrado'] }}">0</div><div class="l">Cerradas</div></div>
                     </div>
+                    @endunless
                 </div>
 
                 @if(session('success'))
@@ -909,6 +919,7 @@
                 </div>
 
                 {{-- ================= LISTADO ================= --}}
+                @unless($abierto)
                 <div class="pq-card" style="animation-delay:.3s;">
                     <div class="pq-card-head">
                         <div class="pq-card-ico"><i class="fas fa-list-alt"></i></div>
@@ -1010,6 +1021,7 @@
                         <div class="d-flex justify-content-center py-3">{{ $pqrs->links('pagination::bootstrap-4') }}</div>
                     @endif
                 </div>
+                @endunless
 
             </div>
         </div>

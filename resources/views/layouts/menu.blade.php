@@ -209,9 +209,9 @@
             </div>
         </li>
     @endif
-
+    
     {{-- SILOGTRAN --}}
-    @if(in_array('PQRS', $misModulos) || in_array('Cotizaciones', $misModulos))
+    @if(in_array('PQRS', $misModulos))
         <hr class="sidebar-divider">
         <div class="sidebar-heading menu-silogtran menu-silogtran-head">Silogtran</div>
 
@@ -231,6 +231,18 @@
                     @endif
                 </div>
             </div>
+        </li>
+    @endif
+
+    {{-- COTIZACIONES (portal de clientes) --}}
+    @if(in_array('Cotizaciones', $misModulos))
+        <hr class="sidebar-divider">
+        <div class="sidebar-heading">Clientes</div>
+        <li class="nav-item {{ request()->routeIs('silogtran.cotizaciones*') ? 'active' : '' }}">
+            <a class="nav-link" href="{{ route('silogtran.cotizaciones') }}">
+                <i class="fas fa-fw fa-file-invoice-dollar"></i>
+                <span>Cotizar tarifas</span>
+            </a>
         </li>
     @endif
 

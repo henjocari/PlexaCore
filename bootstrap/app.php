@@ -20,6 +20,9 @@ return Application::configure(basePath: dirname(__DIR__))
             // cookie de sesión, por eso no puede usar token CSRF. Lo protege el NIT
             // firmado (config/silogtran.php) y el límite de envíos por minuto.
             'silogtran/pqrs/embed',
+            'cotizaciones/embed',
+            'mis-solicitudes',
+
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

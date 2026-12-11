@@ -15,12 +15,12 @@ class PqrsUrlEmbedCommand extends Command
 {
     protected $signature = 'pqrs:url-embed {nit : NIT del cliente} {--horas= : Horas de vigencia del enlace (opcional)}';
 
-    protected $description = 'Genera la URL (firmada si hay SILOGTRAN_EMBED_SECRET) del PQRS embebido para un NIT';
+    protected $description = 'Genera el código iframe (ya firmado) de PQRS y cotizaciones para el NIT de un cliente';
 
     public function handle(): int
     {
         $nit     = preg_replace('/[^0-9\-]/', '', (string) $this->argument('nit'));
-        $secreto = (string) config('silogtran.embed_secret');
+        $secreto = \App\Support\FirmaEmbed::clave();
         $params  = ['nit' => $nit];
 
         if ($this->option('horas')) {
@@ -34,7 +34,18 @@ class PqrsUrlEmbedCommand extends Command
             $this->warn('SILOGTRAN_EMBED_SECRET está vacío: la URL funciona solo con el NIT (no recomendado en producción).');
         }
 
-        $this->line(route('silogtran.pqrs.embed', $params));
+        $iframe = fn (string $url, string $titulo) =>
+            '<iframe src="' . e($url) . '" style="width:100%; height:1400px; border:0;" title="' . $titulo . '"></iframe>';
+
+        $this->newLine();
+        $this->info("PQRS (NIT {$nit}) - copie este código en la página del cliente:");
+        $this->line($iframe(route('silogtran.pqrs.embed', $params), 'PQRS Plexa'));
+        if (\Illuminate\Support\Facades\Route::has('silogtran.cotizaciones.embed')) {
+            $this->newLine();
+            $this->info("Cotización de tarifas (NIT {$nit}):");
+            $this->line($iframe(route('silogtran.cotizaciones.embed', $params), 'Cotizaciones Plexa'));
+        }
+        $this->newLine();
 
         return self::SUCCESS;
     }

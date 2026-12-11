@@ -86,11 +86,15 @@ class SilogtranPqrsController extends Controller
         $nit = $this->nitAutorizado($request);
 
         // Tras radicar se vuelve aquí con ?radicado=...; solo se muestra si es de este NIT
+        // (en el enlace general, si trae el sello "ok" que se generó al radicar)
         $radicadoOk = null;
         if ($request->filled('radicado')) {
-            $radicadoOk = SilogtranPqrs::where('nit_cliente', $nit)
-                ->where('radicado', $request->input('radicado'))
-                ->first();
+            $radicado = (string) $request->input('radicado');
+            if ($nit !== null) {
+                $radicadoOk = SilogtranPqrs::where('nit_cliente', $nit)->where('radicado', $radicado)->first();
+            } elseif (hash_equals(\App\Support\FirmaEmbed::firmar('radicado:' . $radicado), (string) $request->input('ok'))) {
+                $radicadoOk = SilogtranPqrs::where('radicado', $radicado)->first();
+            }
         }
 
         return $this->respuestaEmbed($request, $nit, [
@@ -114,9 +118,10 @@ class SilogtranPqrsController extends Controller
 
         $pqrs = $this->radicar($request, $validator->validated(), $nit, null);
 
-        return redirect()->route('silogtran.pqrs.embed', $this->parametrosEmbed($request) + [
+        return redirect()->route('silogtran.pqrs.embed', $this->parametrosEmbed($request) + array_filter([
             'radicado' => $pqrs->radicado,
-        ]);
+            'ok'       => $nit === null ? \App\Support\FirmaEmbed::firmar('radicado:' . $pqrs->radicado) : null,
+        ]));
     }
 
     /* =====================================================================
@@ -146,17 +151,22 @@ class SilogtranPqrsController extends Controller
      * ===================================================================== */
 
     /**
-     * Valida el NIT de la URL y, si hay clave configurada, su firma.
+     * Valida el NIT de la URL y su firma.
+     * Sin NIT (enlace general) devuelve null: solo se puede radicar, sin ver historial.
      */
-    private function nitAutorizado(Request $request): string
+    private function nitAutorizado(Request $request): ?string
     {
+        if (!$request->query->has('nit') && !$request->request->has('nit')) {
+            return null;
+        }
+
         $nit = preg_replace('/[^0-9\-]/', '', (string) $request->query('nit', $request->input('nit', '')));
 
         if (!preg_match('/^[0-9]{5,15}(-[0-9])?$/', $nit)) {
             abort(400, 'NIT de cliente no válido.');
         }
 
-        $secreto = (string) config('silogtran.embed_secret');
+        $secreto = \App\Support\FirmaEmbed::clave();
         if ($secreto !== '') {
             $exp   = (string) $request->query('exp', $request->input('exp', ''));
             $firma = (string) $request->query('firma', $request->input('firma', ''));
@@ -184,9 +194,10 @@ class SilogtranPqrsController extends Controller
         ], fn ($v) => $v !== null && $v !== '');
     }
 
-    private function respuestaEmbed(Request $request, string $nit, array $extra = [], int $status = 200)
+    private function respuestaEmbed(Request $request, ?string $nit, array $extra = [], int $status = 200)
     {
-        $vista = view('silogtran_pqrs', array_merge($this->datosVista($request, $nit), [
+        // Enlace general (sin NIT): no se muestra ninguna PQRS existente
+        $vista = view('silogtran_pqrs', array_merge($this->datosVista($request, $nit, $nit === null), [
             'usuario'      => null,
             'embed'        => true,
             'nitCliente'   => $nit,
@@ -204,9 +215,11 @@ class SilogtranPqrsController extends Controller
     /**
      * Listado, filtros y contadores. Con $nit solo se ven las PQRS de ese cliente.
      */
-    private function datosVista(Request $request, ?string $nit): array
+    private function datosVista(Request $request, ?string $nit, bool $ninguna = false): array
     {
-        $base = fn () => SilogtranPqrs::query()->when($nit, fn ($q) => $q->where('nit_cliente', $nit));
+        $base = fn () => SilogtranPqrs::query()
+            ->when($nit, fn ($q) => $q->where('nit_cliente', $nit))
+            ->when($ninguna, fn ($q) => $q->whereRaw('1 = 0'));
 
         $query = $base();
 

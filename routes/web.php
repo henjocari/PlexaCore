@@ -21,6 +21,7 @@ use App\Http\Controllers\PlanDeProcedimientoController;
 use App\Http\Controllers\ViajesTransportadosController;
 use App\Http\Controllers\QanalyticsController;
 use App\Http\Controllers\SilogtranPqrsController;
+use App\Http\Controllers\SilogtranCotizacionController;
 
 
 // ----------------------
@@ -38,6 +39,27 @@ Route::get('/silogtran/pqrs/embed', [SilogtranPqrsController::class, 'embed'])
 Route::post('/silogtran/pqrs/embed', [SilogtranPqrsController::class, 'embedStore'])
     ->middleware('throttle:10,1')   // máx. 10 radicaciones por minuto por IP
     ->name('silogtran.pqrs.embed.store');
+
+// Cotización de tarifas embebida en el portal de clientes (iframe): misma regla de NIT firmado que la PQRS.
+Route::get('/cotizaciones/embed', [SilogtranCotizacionController::class, 'embed'])
+    ->name('silogtran.cotizaciones.embed');
+
+Route::post('/cotizaciones/embed', [SilogtranCotizacionController::class, 'embedStore'])
+    ->middleware('throttle:10,1')
+    ->name('silogtran.cotizaciones.embed.store');
+
+// Mis solicitudes (clientes, sin login): el cliente recibe en su correo un enlace
+// firmado con el que ve solo sus PQRS y cotizaciones.
+Route::get('/mis-solicitudes', [\App\Http\Controllers\MisSolicitudesController::class, 'form'])
+    ->name('mis-solicitudes');
+
+Route::post('/mis-solicitudes', [\App\Http\Controllers\MisSolicitudesController::class, 'enviar'])
+    ->middleware('throttle:5,1')
+    ->name('mis-solicitudes.enviar');
+
+Route::get('/mis-solicitudes/ver', [\App\Http\Controllers\MisSolicitudesController::class, 'ver'])
+    ->middleware(['signed', 'throttle:30,1'])
+    ->name('mis-solicitudes.ver');
 
 // Seguimiento de una PQRS desde el correo del cliente (enlace firmado, sin login).
 // Si alguien cambia el radicado en la URL, la firma deja de ser válida (403).
@@ -268,6 +290,20 @@ Route::middleware(['auth', RefreshPermissions::class])->group(function () {
         ->middleware(VerificarModulo::class . ':PQRS')
         ->name('silogtran.pqrs.gestionar');
 
+    // ==========================================
+    //  MÓDULO SILOGTRAN - COTIZACIÓN DE TARIFAS
+    // ==========================================
+    Route::get('/cotizaciones', [SilogtranCotizacionController::class, 'index'])
+        ->middleware(VerificarModulo::class . ':Cotizaciones')
+        ->name('silogtran.cotizaciones');
+
+    Route::post('/cotizaciones', [SilogtranCotizacionController::class, 'store'])
+        ->middleware(VerificarModulo::class . ':Cotizaciones')
+        ->name('silogtran.cotizaciones.store');
+
+    Route::post('/cotizaciones/{id}/gestionar', [SilogtranCotizacionController::class, 'gestionar'])
+        ->middleware(VerificarModulo::class . ':Cotizaciones')
+        ->name('silogtran.cotizaciones.gestionar');
 
     // HISTORIAL DE HABITACIONES
     Route::get('/historial-habitaciones/export-excel', [HistorialHabitacionController::class, 'exportExcel'])

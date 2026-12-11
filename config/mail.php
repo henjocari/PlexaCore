@@ -16,6 +16,8 @@ return [
 
     'default' => env('MAIL_MAILER', 'log'),
 
+
+
     /*
     |--------------------------------------------------------------------------
     | Mailer Configurations
@@ -132,5 +134,25 @@ return [
 
     // true = también se envía acuse de recibo al solicitante
     'pqrs_acuse' => filter_var(env('PQRS_MAIL_ACUSE', true), FILTER_VALIDATE_BOOLEAN),
+
+        /*
+    |--------------------------------------------------------------------------
+    | Destinatarios de Cotización de tarifas (Silogtran)
+    |--------------------------------------------------------------------------
+    |
+    | Buzón de Servicio al Cliente que recibe cada solicitud de cotización.
+    | Se define en el .env con COTIZACION_MAIL_TO (separados por coma).
+    | Si no se define, se usa el mismo buzón de PQRS (PQRS_MAIL_TO).
+    |
+    */
+
+    'cotizacion_to' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env('COTIZACION_MAIL_TO', env('PQRS_MAIL_TO', '')))
+    ))),
+
+    // true = también se envía confirmación con el radicado al cliente
+    'cotizacion_acuse' => filter_var(env('COTIZACION_MAIL_ACUSE', true), FILTER_VALIDATE_BOOLEAN),
+
 
 ];
