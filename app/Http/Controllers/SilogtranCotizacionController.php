@@ -88,9 +88,17 @@ class SilogtranCotizacionController extends Controller
 
     /* =====================================================================
      *  VISTA EMBEBIDA EN SILOGTRAN (sin login, filtrada por NIT)
-     *  GET  /cotizaciones/embed?nit=900123456[&exp=...][&firma=...]
+     *  POST /cotizaciones/portal  (nit)  ->  GET /cotizaciones/embed?t=...
      *  Usa la misma clave y los mismos dominios que la PQRS (config/silogtran.php).
      * ===================================================================== */
+
+    /** Silogtran envía aquí el NIT por POST; se abre el formulario sin mostrarlo en la URL. */
+    public function portal(Request $request)
+    {
+        $nit = \App\Support\AccesoEmbed::nitDesdePost($request);
+
+        return redirect()->route('silogtran.cotizaciones.embed', ['t' => \App\Support\AccesoEmbed::pase($nit)], 303);
+    }
 
     public function embed(Request $request)
     {
@@ -246,49 +254,15 @@ class SilogtranCotizacionController extends Controller
         ];
     }
 
-    /**
-     * Valida el NIT de la URL y, si hay clave configurada, su firma
-     * (misma regla que el PQRS embebido).
-     */
+    /** NIT del cliente (pase cifrado), o null en el formulario general sin historial. */
     private function nitAutorizado(Request $request): ?string
     {
-        // Sin NIT (enlace general): solo se puede solicitar, sin ver historial
-        if (!$request->query->has('nit') && !$request->request->has('nit')) {
-            return null;
-        }
-
-        $nit = preg_replace('/[^0-9\-]/', '', (string) $request->query('nit', $request->input('nit', '')));
-
-        if (!preg_match('/^[0-9]{5,15}(-[0-9])?$/', $nit)) {
-            abort(400, 'NIT de cliente no válido.');
-        }
-
-        // Por defecto basta con el NIT; la firma solo se exige con SILOGTRAN_EMBED_FIRMA=true
-        if (config('silogtran.embed_firma')) {
-            $secreto = \App\Support\FirmaEmbed::clave();
-            $exp   = (string) $request->query('exp', $request->input('exp', ''));
-            $firma = (string) $request->query('firma', $request->input('firma', ''));
-            $base  = $exp !== '' ? "{$nit}|{$exp}" : $nit;
-
-            if (!hash_equals(hash_hmac('sha256', $base, $secreto), $firma)) {
-                Log::warning("Cotización embed: firma inválida para NIT {$nit} desde {$request->ip()}");
-                abort(403, 'Acceso no autorizado.');
-            }
-            if ($exp !== '' && (!ctype_digit($exp) || (int) $exp < time())) {
-                abort(403, 'El enlace venció. Vuelve a ingresar desde Silogtran.');
-            }
-        }
-
-        return $nit;
+        return \App\Support\AccesoEmbed::nitDesdePase($request);
     }
 
     private function parametrosEmbed(Request $request): array
     {
-        return array_filter([
-            'nit'   => $request->input('nit'),
-            'exp'   => $request->input('exp'),
-            'firma' => $request->input('firma'),
-        ], fn ($v) => $v !== null && $v !== '');
+        return array_filter(['t' => $request->query('t')]);
     }
 
     private function respuestaEmbed(Request $request, ?string $nit, array $extra = [], int $status = 200)

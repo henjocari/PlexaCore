@@ -31,8 +31,16 @@ Route::get('/login', [LoginController::class, 'showLogin'])->name('login');
 Route::post('/login', [LoginController::class, 'login'])->name('login.post');
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
-// PQRS embebido en Silogtran (iframe): sin login, filtrado por el NIT de la URL.
-// ?nit=900123456 (la firma es opcional)  — ver config/silogtran.php
+// Entrada de clientes desde Silogtran: el NIT llega por POST y no aparece en la URL.
+Route::post('/silogtran/pqrs/portal', [SilogtranPqrsController::class, 'portal'])
+    ->middleware('throttle:60,1')
+    ->name('silogtran.pqrs.portal');
+
+Route::post('/cotizaciones/portal', [SilogtranCotizacionController::class, 'portal'])
+    ->middleware('throttle:60,1')
+    ->name('silogtran.cotizaciones.portal');
+
+// PQRS embebido en Silogtran (iframe): sin login. Ver app/Support/AccesoEmbed.php
 Route::get('/silogtran/pqrs/embed', [SilogtranPqrsController::class, 'embed'])
     ->name('silogtran.pqrs.embed');
 
@@ -40,7 +48,7 @@ Route::post('/silogtran/pqrs/embed', [SilogtranPqrsController::class, 'embedStor
     ->middleware('throttle:10,1')   // máx. 10 radicaciones por minuto por IP
     ->name('silogtran.pqrs.embed.store');
 
-// Cotización de tarifas embebida en el portal de clientes (iframe): misma regla de NIT que la PQRS.
+// Cotización de tarifas embebida en el portal de clientes (iframe): misma regla que la PQRS.
 Route::get('/cotizaciones/embed', [SilogtranCotizacionController::class, 'embed'])
     ->name('silogtran.cotizaciones.embed');
 

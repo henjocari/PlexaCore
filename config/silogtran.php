@@ -7,18 +7,17 @@ return [
     | PQRS embebido en Silogtran
     |--------------------------------------------------------------------------
     |
-    | Silogtran muestra el Centro PQRS dentro de un iframe con el NIT del
-    | cliente en la URL:
+    | Silogtran envía el NIT del cliente por POST, dentro de un iframe, a:
     |
-    |   https://intranet.plexa.co/silogtran/pqrs/embed?nit=900123456
-    |   https://intranet.plexa.co/cotizaciones/embed?nit=900123456
+    |   https://intranet.plexa.co/silogtran/pqrs/portal
+    |   https://intranet.plexa.co/cotizaciones/portal
     |
-    | Con el NIT se muestran las solicitudes de ese cliente. Sin NIT, solo el
-    | formulario.
+    | El código para ellos se genera con: php artisan pqrs:url-embed
+    | Con el NIT se muestran las solicitudes de ese cliente. Sin NIT (/embed),
+    | solo el formulario.
     |
-    | embed_firma: false (por defecto) = basta con el NIT. Ojo: quien cambie el
-    |   NIT en la URL ve las solicitudes de ese otro cliente.
-    |   true = la URL debe traer además "firma" = hash_hmac('sha256', nit, clave)
+    | embed_firma: false (por defecto) = basta con el NIT.
+    |   true = el POST debe traer además "firma" = hash_hmac('sha256', nit, clave)
     |   y, si trae "exp" (vencimiento), la firma es sobre "nit|exp".
     |
     | embed_secret: clave de la firma. Vacía = se deriva del APP_KEY.
