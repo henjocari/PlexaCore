@@ -15,23 +15,21 @@ class PqrsUrlEmbedCommand extends Command
 {
     protected $signature = 'pqrs:url-embed {nit : NIT del cliente} {--horas= : Horas de vigencia del enlace (opcional)}';
 
-    protected $description = 'Genera el código iframe (ya firmado) de PQRS y cotizaciones para el NIT de un cliente';
+    protected $description = 'Genera el código iframe de PQRS y cotizaciones para el NIT de un cliente';
 
     public function handle(): int
     {
         $nit     = preg_replace('/[^0-9\-]/', '', (string) $this->argument('nit'));
-        $secreto = \App\Support\FirmaEmbed::clave();
         $params  = ['nit' => $nit];
 
         if ($this->option('horas')) {
             $params['exp'] = (string) (time() + (int) $this->option('horas') * 3600);
         }
 
-        if ($secreto !== '') {
-            $base = isset($params['exp']) ? "{$nit}|{$params['exp']}" : $nit;
-            $params['firma'] = hash_hmac('sha256', $base, $secreto);
+        if (config('silogtran.embed_firma')) {
+            $params['firma'] = \App\Support\FirmaEmbed::firmar($nit, $params['exp'] ?? null);
         } else {
-            $this->warn('SILOGTRAN_EMBED_SECRET está vacío: la URL funciona solo con el NIT (no recomendado en producción).');
+            unset($params['exp']); // el vencimiento solo aplica con firma
         }
 
         $iframe = fn (string $url, string $titulo) =>

@@ -263,8 +263,9 @@ class SilogtranCotizacionController extends Controller
             abort(400, 'NIT de cliente no válido.');
         }
 
-        $secreto = \App\Support\FirmaEmbed::clave();
-        if ($secreto !== '') {
+        // Por defecto basta con el NIT; la firma solo se exige con SILOGTRAN_EMBED_FIRMA=true
+        if (config('silogtran.embed_firma')) {
+            $secreto = \App\Support\FirmaEmbed::clave();
             $exp   = (string) $request->query('exp', $request->input('exp', ''));
             $firma = (string) $request->query('firma', $request->input('firma', ''));
             $base  = $exp !== '' ? "{$nit}|{$exp}" : $nit;

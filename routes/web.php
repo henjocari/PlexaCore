@@ -32,7 +32,7 @@ Route::post('/login', [LoginController::class, 'login'])->name('login.post');
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
 // PQRS embebido en Silogtran (iframe): sin login, filtrado por el NIT de la URL.
-// ?nit=900123456[&exp=...][&firma=...]  — ver config/silogtran.php
+// ?nit=900123456 (la firma es opcional)  — ver config/silogtran.php
 Route::get('/silogtran/pqrs/embed', [SilogtranPqrsController::class, 'embed'])
     ->name('silogtran.pqrs.embed');
 
@@ -40,7 +40,7 @@ Route::post('/silogtran/pqrs/embed', [SilogtranPqrsController::class, 'embedStor
     ->middleware('throttle:10,1')   // máx. 10 radicaciones por minuto por IP
     ->name('silogtran.pqrs.embed.store');
 
-// Cotización de tarifas embebida en el portal de clientes (iframe): misma regla de NIT firmado que la PQRS.
+// Cotización de tarifas embebida en el portal de clientes (iframe): misma regla de NIT que la PQRS.
 Route::get('/cotizaciones/embed', [SilogtranCotizacionController::class, 'embed'])
     ->name('silogtran.cotizaciones.embed');
 
