@@ -420,3 +420,74 @@ Route::middleware(['auth', RefreshPermissions::class])->group(function () {
     Route::post('/qanalytics/temporales', [QanalyticsController::class, 'storeTemporal'])->name('qanalytics.temporales.store');
     Route::delete('/qanalytics/temporales/{id}', [QanalyticsController::class, 'destroyTemporal'])->name('qanalytics.temporales.destroy');
     Route::get('/qanalytics/logs/exportar', [App\Http\Controllers\QanalyticsController::class, 'exportarLogs'])->name('qanalytics.logs.exportar');
+
+     // ==========================================
+    //  API SILOGTRAN
+    // ==========================================
+
+    Route::get('/silogtran/sync/manifiestos', [SilogtranSyncController::class, 'syncManifiestos'])
+        ->middleware('modulo.token:manifiestos');
+
+    // Lectura desde Power BI (GET con ?token=...)
+    Route::get('/bi/manifiestos', [SilogtranSyncController::class, 'getManifiestosBI'])
+        ->middleware('modulo.token:bi_manifiestos');
+
+    Route::get('/silogtran/sync/remesas', [SilogtranSyncController::class, 'syncRemesas'])
+    ->middleware('modulo.token:remesas');
+
+    Route::get('/bi/remesas', [SilogtranSyncController::class, 'getRemesasBI'])
+        ->middleware('modulo.token:bi_remesas');
+
+    Route::get('/silogtran/sync/liquidaciones', [SilogtranSyncController::class, 'syncLiquidaciones'])
+        ->middleware('modulo.token:liquidaciones');
+
+    Route::get('/bi/liquidaciones', [SilogtranSyncController::class, 'getLiquidacionesBI'])
+        ->middleware('modulo.token:bi_liquidaciones');
+
+    Route::get('/silogtran/sync/tarifas', [SilogtranSyncController::class, 'syncTarifas'])
+        ->middleware('modulo.token:tarifas');
+
+    Route::get('/bi/tarifas', [SilogtranSyncController::class, 'getTarifasBI'])
+        ->middleware('modulo.token:bi_tarifas');
+
+    Route::get('/silogtran/sync/fletes', [SilogtranSyncController::class, 'syncFletes'])
+        ->middleware('modulo.token:fletes');
+
+    Route::get('/bi/fletes', [SilogtranSyncController::class, 'getFletesBI'])
+        ->middleware('modulo.token:bi_fletes');
+
+    Route::get('/silogtran/sync/rutas', [SilogtranSyncController::class, 'syncRutas'])
+        ->middleware('modulo.token:rutas');
+
+    Route::get('/bi/rutas', [SilogtranSyncController::class, 'getRutasBI'])
+        ->middleware('modulo.token:bi_rutas');
+
+    Route::get('/silogtran/sync/remitentes', [SilogtranSyncController::class, 'syncRemitentes'])
+        ->middleware('modulo.token:remitentes');
+
+    Route::get('/bi/remitentes', [SilogtranSyncController::class, 'getRemitentesBI'])
+        ->middleware('modulo.token:bi_remitentes');
+    
+    Route::get('/silogtran/sync/documentos-vehiculos', [SilogtranSyncController::class, 'syncDocumentosVehiculos'])
+        ->middleware('modulo.token:doc_vehiculos');
+
+    Route::get('/bi/documentos-vehiculos', [SilogtranSyncController::class, 'getDocumentosVehiculosBI'])
+        ->middleware('modulo.token:bi_doc_vehiculos');
+
+    Route::get('/silogtran/sync/documentos-trailers', [SilogtranSyncController::class, 'syncDocumentosTrailers'])
+        ->middleware('modulo.token:doc_trailers');
+                                                                                                                                                               
+    Route::get('/bi/documentos-trailers', [SilogtranSyncController::class, 'getDocumentosTrailersBI'])
+        ->middleware('modulo.token:bi_doc_trailers');
+
+    Route::get('/silogtran/sync/documentos-poseedores', [SilogtranSyncController::class, 'syncDocumentosPoseedores'])
+        ->middleware('modulo.token:doc_poseedores');
+
+    Route::get('/bi/documentos-poseedores', [SilogtranSyncController::class, 'getDocumentosPoseedoresBI'])
+        ->middleware('modulo.token:bi_doc_poseedores');
+
+    Route::get('/silogtran/sync/documentos-conductores', [SilogtranSyncController::class, 'syncDocumentosConductores'])
+        ->middleware('modulo.token:doc_conductores');
+
+    Route::get('/bi/documentos-conductores', [SilogtranSyncController::class, 'getDocumentosConductoresBI'])
+        ->middleware('modulo.token:bi_doc_conductores');

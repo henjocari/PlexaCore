@@ -24,6 +24,11 @@ return Application::configure(basePath: dirname(__DIR__))
             'mis-solicitudes',
 
         ]);
+
+        // Alias de seguridad por módulo para sincronización Silogtran / BI
+        $middleware->alias([
+            'modulo.token' => \App\Http\Middleware\VerificarTokenModulo::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
