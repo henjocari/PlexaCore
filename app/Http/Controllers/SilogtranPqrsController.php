@@ -1,7 +1,7 @@
 <?php
-
+ 
 namespace App\Http\Controllers;
-
+ 
 use App\Support\NotificadorPqrs;
 use App\Models\SilogtranPqrs;
 use Illuminate\Http\Request;
@@ -12,13 +12,13 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\Rule;
-
+ 
 class SilogtranPqrsController extends Controller
 {
     /* =====================================================================
      *  VISTA INTERNA (PlexaCore, con login)
      * ===================================================================== */
-
+ 
     /**
      * Formulario PQRS + listado de solicitudes radicadas.
      */
@@ -29,21 +29,21 @@ class SilogtranPqrsController extends Controller
             'embed'   => false,
         ]);
     }
-
+ 
     /**
      * Radica una nueva PQRS desde PlexaCore.
      */
     public function store(Request $request)
     {
         $data = $this->validador($request)->validate();
-
+ 
         $pqrs = $this->radicar($request, $data, null, Auth::id());
-
+ 
         return redirect()->route('silogtran.pqrs')
             ->with('pqrs_radicado', $pqrs->radicado)
             ->with('pqrs_tipo', $pqrs->tipo);
     }
-
+ 
     /**
      * Cambia el estado / registra respuesta de una PQRS.
      */
@@ -54,17 +54,17 @@ class SilogtranPqrsController extends Controller
             return redirect()->route('silogtran.pqrs')
                 ->with('error', 'No tienes permiso para gestionar PQRS.');
         }
-
+ 
         $data = $request->validate([
             'estado'    => ['required', Rule::in(SilogtranPqrs::ESTADOS)],
             'respuesta' => 'nullable|string|max:3000',
         ]);
-
+ 
         $pqrs = SilogtranPqrs::findOrFail($id);
         $estadoAnterior = $pqrs->estado;
         $respuestaAnterior = $pqrs->respuesta;
         $pqrs->update($data);
-
+ 
         // Notificar al solicitante solo si cambió el estado o la respuesta
         $mensaje = "La PQRS {$pqrs->radicado} fue actualizada a \"{$pqrs->estado}\".";
         if ($estadoAnterior !== $pqrs->estado || $respuestaAnterior !== $pqrs->respuesta) {
@@ -72,27 +72,31 @@ class SilogtranPqrsController extends Controller
             NotificadorPqrs::enSegundoPlano($pqrs, 'actualizada');
             $mensaje .= " Se notificará a {$pqrs->email}.";
         }
-
+ 
         return redirect()->route('silogtran.pqrs')->with('success', $mensaje);
     }
-
+ 
     /* =====================================================================
      *  VISTA EMBEBIDA EN SILOGTRAN (sin login, filtrada por NIT)
-     *  POST /silogtran/pqrs/portal  (nit)  ->  GET /silogtran/pqrs/embed?t=...
+     *  POST /silogtran/pqrs/portal (nit) -> sesión -> GET /silogtran/pqrs/embed (URL limpia)
      * ===================================================================== */
-
-    /** Silogtran envía aquí el NIT por POST; se abre el formulario sin mostrarlo en la URL. */
+ 
+    /** Silogtran envía aquí el NIT por POST; el NIT queda en la sesión, nunca en la URL. */
     public function portal(Request $request)
     {
         $nit = \App\Support\AccesoEmbed::nitDesdePost($request);
-
-        return redirect()->route('silogtran.pqrs.embed', ['t' => \App\Support\AccesoEmbed::pase($nit)], 303);
+ 
+        // ⬅️ CAMBIO: el NIT viaja "por debajo" (cookie de sesión cifrada HttpOnly)
+        \App\Support\AccesoEmbed::recordarEnSesion($request, $nit);
+ 
+        // ⬅️ CAMBIO: redirección a URL LIMPIA, sin ?nit, sin ?t, sin ?c
+        return redirect()->route('silogtran.pqrs.embed', [], 303);
     }
-
+ 
     public function embed(Request $request)
     {
         $nit = $this->nitAutorizado($request);
-
+ 
         // Tras radicar se vuelve aquí con ?radicado=...; solo se muestra si es de este NIT
         // (en el enlace general, si trae el sello "ok" que se generó al radicar)
         $radicadoOk = null;
@@ -104,16 +108,16 @@ class SilogtranPqrsController extends Controller
                 $radicadoOk = SilogtranPqrs::where('radicado', $radicado)->first();
             }
         }
-
+ 
         return $this->respuestaEmbed($request, $nit, [
             'radicadoOk' => $radicadoOk,
         ]);
     }
-
+ 
     public function embedStore(Request $request)
     {
         $nit = $this->nitAutorizado($request);
-
+ 
         // Dentro de un iframe el navegador no envía la cookie de sesión, así que los
         // errores no se pueden "flashear" con redirect: se vuelve a pintar la vista.
         $validator = $this->validador($request);
@@ -123,29 +127,29 @@ class SilogtranPqrsController extends Controller
                 'errors' => (new ViewErrorBag)->put('default', $validator->errors()),
             ], 422);
         }
-
+ 
         $pqrs = $this->radicar($request, $validator->validated(), $nit, null);
-
+ 
         return redirect()->route('silogtran.pqrs.embed', $this->parametrosEmbed($request) + array_filter([
             'radicado' => $pqrs->radicado,
             'ok'       => $nit === null ? \App\Support\FirmaEmbed::firmar('radicado:' . $pqrs->radicado) : null,
         ]));
     }
-
+ 
     /* =====================================================================
      *  SEGUIMIENTO DESDE EL CORREO (enlace firmado, sin login)
      *  GET /pqrs/seguimiento/{radicado}?signature=...
      * ===================================================================== */
-
+ 
     public function seguimiento(string $radicado)
     {
         $pqrs = SilogtranPqrs::where('radicado', $radicado)->firstOrFail();
-
+ 
         return response()
             ->view('pqrs_seguimiento', ['p' => $pqrs])
             ->header('X-Robots-Tag', 'noindex, nofollow');
     }
-
+ 
     /**
      * Enlace permanente y firmado a la página de seguimiento de una PQRS.
      */
@@ -153,23 +157,33 @@ class SilogtranPqrsController extends Controller
     {
         return \Illuminate\Support\Facades\URL::signedRoute('pqrs.seguimiento', ['radicado' => $pqrs->radicado]);
     }
-
+ 
     /* =====================================================================
      *  AUXILIARES
      * ===================================================================== */
-
-    /** NIT del cliente (pase cifrado), o null en el formulario general sin historial. */
+ 
+    /**
+     * NIT del cliente. Con el flujo nuevo lo resuelve la SESIÓN (cookie cifrada);
+     * ?c= y ?t= quedan solo como respaldo de enlaces ya compartidos.
+     */
     private function nitAutorizado(Request $request): ?string
     {
         return \App\Support\AccesoEmbed::nitDesdePase($request);
     }
-
-    /** Parámetros que deben viajar en cada enlace/formulario de la vista embebida. */
+ 
+    /**
+     * Parámetros que deben viajar en cada enlace/formulario de la vista embebida.
+     * Con el flujo de sesión la URL llega limpia, así que esto devuelve [] y todo
+     * queda sin parámetros. Solo propaga c/t si alguien entró por un enlace viejo.
+     */
     private function parametrosEmbed(Request $request): array
     {
-        return array_filter(['t' => $request->query('t')]);
+        return array_filter([
+            't' => $request->query('t'),
+            'c' => $request->query('c'),
+        ]);
     }
-
+ 
     private function respuestaEmbed(Request $request, ?string $nit, array $extra = [], int $status = 200)
     {
         // Enlace general (sin NIT): no se muestra ninguna PQRS existente
@@ -180,14 +194,15 @@ class SilogtranPqrsController extends Controller
             'embedParams'  => $this->parametrosEmbed($request),
             'radicadoOk'   => null,
         ], $extra));
-
+ 
         // Solo Silogtran (y el propio sitio) pueden mostrar esta página en un iframe
         $origenes = trim((string) config('silogtran.embed_origins'));
-
+ 
         return response($vista, $status)
-            ->header('Content-Security-Policy', "frame-ancestors 'self'" . ($origenes !== '' ? " {$origenes}" : ''));
+            ->header('Content-Security-Policy', "frame-ancestors 'self'" . ($origenes !== '' ? " {$origenes}" : ''))
+            ->header('X-Robots-Tag', 'noindex, nofollow');
     }
-
+ 
     /**
      * Listado, filtros y contadores. Con $nit solo se ven las PQRS de ese cliente.
      */
@@ -196,9 +211,9 @@ class SilogtranPqrsController extends Controller
         $base = fn () => SilogtranPqrs::query()
             ->when($nit, fn ($q) => $q->where('nit_cliente', $nit))
             ->when($ninguna, fn ($q) => $q->whereRaw('1 = 0'));
-
+ 
         $query = $base();
-
+ 
         if ($request->filled('busqueda')) {
             $b = $request->input('busqueda');
             $query->where(function ($q) use ($b) {
@@ -212,17 +227,17 @@ class SilogtranPqrsController extends Controller
         }
         if ($request->filled('tipo'))   { $query->where('tipo', $request->input('tipo')); }
         if ($request->filled('estado')) { $query->where('estado', $request->input('estado')); }
-
+ 
         $pqrs = $query->orderBy('created_at', 'desc')->paginate(8)
             ->appends($request->except(['radicado', '_token', 'page']));
-
+ 
         $stats = [
             'total'    => $base()->count(),
             'radicado' => $base()->where('estado', 'Radicado')->count(),
             'gestion'  => $base()->where('estado', 'En Gestion')->count(),
             'cerrado'  => $base()->where('estado', 'Cerrado')->count(),
         ];
-
+ 
         return [
             'pqrs'       => $pqrs,
             'stats'      => $stats,
@@ -231,7 +246,7 @@ class SilogtranPqrsController extends Controller
             'fallosCorreo' => $nit ? [] : NotificadorPqrs::fallosDe($pqrs->pluck('id')),
         ];
     }
-
+ 
     /**
      * Validador del formulario + reglas de ubicación: en Colombia el departamento debe
      * existir y la ciudad debe pertenecer a ese departamento (DIVIPOLA).
@@ -255,7 +270,7 @@ class SilogtranPqrsController extends Controller
                 }
             });
     }
-
+ 
     private function reglas(): array
     {
         return [
@@ -280,13 +295,13 @@ class SilogtranPqrsController extends Controller
             'acepta'         => 'accepted',
         ];
     }
-
+ 
     private function mensajes(): array
     {
         return [
             'descripcion.min' => 'La descripción debe tener al menos 20 caracteres.',
             'acepta.accepted' => 'Debe aceptar la política de tratamiento de datos.',
-            'adjunto.max'     => 'El archivo no puede superar 10 MB.',
+            'adjunto.max'     => 'El archivo no puede superar los 10 MB.',
             'pais.required'         => 'Indica el país.',
             'departamento.required' => 'Indica el departamento.',
             'ciudad.required'       => 'Indica la ciudad.',
@@ -295,7 +310,7 @@ class SilogtranPqrsController extends Controller
             'pais.in' => 'Selecciona un país de la lista.',
         ];
     }
-
+ 
     /**
      * Guarda la PQRS y el adjunto. Los correos (buzón + acuse) salen en segundo plano
      * justo después de responder, para que radicar sea inmediato.
@@ -303,13 +318,13 @@ class SilogtranPqrsController extends Controller
     private function radicar(Request $request, array $data, ?string $nit, $userId): SilogtranPqrs
     {
         unset($data['acepta']);
-
+ 
         // "Otro país": se guarda el nombre que escribió el usuario
         if (($data['pais'] ?? '') === 'Otro país') {
             $data['pais'] = trim((string) ($data['pais_otro'] ?? '')) ?: 'Otro país';
         }
         unset($data['pais_otro']);
-
+ 
         if ($request->hasFile('adjunto')) {
             $destino = public_path('archivos_pqrs');
             if (!File::isDirectory($destino)) {
@@ -320,39 +335,40 @@ class SilogtranPqrsController extends Controller
             $archivo->move($destino, $nombreArchivo);
             $data['adjunto'] = $nombreArchivo;
         }
-
+ 
         $data['radicado']    = $this->generarRadicado($data['tipo']);
         $data['estado']      = 'Radicado';
         $data['user_id']     = $userId;
         $data['nit_cliente'] = $nit;
-
+ 
         $pqrs = SilogtranPqrs::create($data);
-
+ 
         // Buzón interno (PQRS_MAIL_TO) + acuse al solicitante, después de responder
         NotificadorPqrs::enSegundoPlano($pqrs, 'radicada');
-
+ 
         return $pqrs;
     }
-
+ 
     private function esGestor(): bool
     {
         return in_array((int) (Auth::user()->rol ?? 0), [1, 2]);
     }
-
+ 
     /**
      * Radicado con formato: PQRS-P-20261117-0001
      */
     private function generarRadicado(string $tipo): string
     {
         $fecha  = now()->format('Ymd');
+        // ⬅️ BUG CORREGIDO: se quitó el texto "SilogtranCotizacionController" colado
         $prefijo = 'PQRS-' . strtoupper(substr($tipo, 0, 1)) . '-' . $fecha . '-';
         $consecutivo = SilogtranPqrs::whereDate('created_at', now()->toDateString())->count() + 1;
-
+ 
         do {
             $radicado = $prefijo . str_pad($consecutivo, 4, '0', STR_PAD_LEFT);
             $consecutivo++;
         } while (SilogtranPqrs::where('radicado', $radicado)->exists());
-
+ 
         return $radicado;
     }
 }
