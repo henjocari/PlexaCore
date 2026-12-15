@@ -22,6 +22,7 @@ use App\Http\Controllers\ViajesTransportadosController;
 use App\Http\Controllers\QanalyticsController;
 use App\Http\Controllers\SilogtranPqrsController;
 use App\Http\Controllers\SilogtranCotizacionController;
+use App\Http\Controllers\Api\SilogtranSyncController;
 
 
 // ----------------------
