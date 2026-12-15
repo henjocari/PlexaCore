@@ -8,6 +8,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 class SilogtranSyncController extends Controller
 {
@@ -120,7 +122,7 @@ class SilogtranSyncController extends Controller
             if (in_array($tipoOp, ['PGR', 'TRANSPORTE LIQUIDO'], true) && $cantidad != 0) {
                 $tarifaValor = round($fleteRemesa / $cantidad, 0);
             } elseif (str_starts_with($tipoOp, 'GLP') && $peso != 0) {
-                $tarifaValor = round($fleteRemesa / $peso, 0);
+                $tarifaValor = round($flete  / $peso, 0);
             }
         }
 
@@ -234,7 +236,15 @@ class SilogtranSyncController extends Controller
         set_time_limit(300);
 
         try {
-            $fechaMinima = $request->query('fecha_desde') ?? Carbon::today()->subMonths(2)->format('Y-m-d');
+            // Toma el manifiesto ACTIVO más antiguo para cubrir todos los pendientes hasta hoy
+            // (si quieres estrictamente el más reciente, cambia MIN(fecha) por MAX(fecha))
+            $fechaMinima = $request->query('fecha_desde') ?? DB::selectOne("
+                SELECT COALESCE(
+                    (SELECT MIN(fecha) FROM silogtran_api_manifiestos WHERE estado = 'ACTIVO'),
+                    (SELECT MAX(fecha) FROM silogtran_api_manifiestos),
+                    ?
+                ) AS fecha_inicio
+            ", [Carbon::today()->subMonths(2)->format('Y-m-d')])->fecha_inicio;
 
             $inicio    = Carbon::parse($fechaMinima);
             $fin       = $request->filled('fecha_hasta') ? Carbon::parse($request->query('fecha_hasta')) : Carbon::today();
@@ -242,6 +252,10 @@ class SilogtranSyncController extends Controller
             $total     = 0;
             $ultimoMsg = null;
             $reintento = false;
+
+            $columnasBase = array_diff(Schema::getColumnListing('silogtran_api_remesas'), ['id', 'created_at']);
+            $plantilla    = array_fill_keys($columnasBase, null);
+            $ahora        = now();
 
             while ($inicio->lte($fin)) {
                 // Bloques de 3 días para no superar el límite de 300 remesas por consulta
@@ -262,7 +276,6 @@ class SilogtranSyncController extends Controller
                 $json      = $response->json() ?? [];
                 $ultimoMsg = $json['msg'] ?? ('HTTP ' . $response->status());
 
-                // Renovar token si expiró (401 o success=false por token)
                 if (($response->status() === 401 || (($json['success'] ?? true) === false && str_contains(strtolower($ultimoMsg), 'token'))) && !$reintento) {
                     Cache::forget('silogtran_api_token');
                     $token     = $this->getSilogtranToken();
@@ -283,10 +296,21 @@ class SilogtranSyncController extends Controller
                 $remesas = $json['data']['remesas'] ?? [];
 
                 if (!empty($remesas)) {
-                    $filas = array_map(fn ($r) => $this->transformarFilaRemesa($r), $remesas);
-                    $columnasActualizar = array_diff(array_keys($filas[0]), ['remesa_codigo']);
-                    DB::table('silogtran_api_remesas')->upsert($filas, ['remesa_codigo'], $columnasActualizar);
-                    $total += count($filas);
+                    $filas = [];
+                    foreach ($remesas as $r) {
+                        $fila = $this->transformarFilaRemesa($r, $plantilla, $ahora);
+                        if (($fila['remesa_codigo'] ?? '') !== '') {
+                            $filas[] = $fila;
+                        }
+                    }
+
+                    if (!empty($filas)) {
+                        $columnasActualizar = array_diff(array_keys($filas[0]), ['remesa_codigo']);
+                        foreach (array_chunk($filas, 500) as $lote) {
+                            DB::table('silogtran_api_remesas')->upsert($lote, ['remesa_codigo'], $columnasActualizar);
+                            $total += count($lote);
+                        }
+                    }
                 }
 
                 $inicio->addDays(3);
@@ -308,6 +332,44 @@ class SilogtranSyncController extends Controller
                 'mensaje' => $e->getMessage(),
             ], 500);
         }
+    }
+
+    private function transformarFilaRemesa(array $r, array $plantilla, $ahora): array
+    {
+        $datos = [];
+
+        foreach ($r as $key => $val) {
+            if (is_array($val)) {
+                continue;
+            }
+
+            $col = Str::snake($key);
+
+            if (is_string($val)) {
+                $val = trim($val);
+                if ($val === '' || $val === '0000-00-00' || $val === '0000-00-00 00:00:00') {
+                    $val = null;
+                }
+            }
+
+            $datos[$col] = $val;
+        }
+
+        $datos['remesa_codigo'] = trim((string) ($r['remesaCodigo'] ?? $datos['remesa_codigo'] ?? ''));
+
+        if (!empty($datos['remesa_fecha_creacion'])) {
+            try {
+                $datos['remesa_fecha_creacion'] = Carbon::parse($datos['remesa_fecha_creacion'])->toDateString();
+            } catch (\Throwable $e) {
+                $datos['remesa_fecha_creacion'] = null;
+            }
+        }
+
+        if (array_key_exists('updated_at', $plantilla)) {
+            $datos['updated_at'] = $ahora;
+        }
+
+        return array_merge($plantilla, array_intersect_key($datos, $plantilla));
     }
 
     public function getRemesasBI()
