@@ -90,7 +90,8 @@ class SilogtranPqrsController extends Controller
         \App\Support\AccesoEmbed::recordarEnSesion($request, $nit);
  
         // ⬅️ CAMBIO: redirección a URL LIMPIA, sin ?nit, sin ?t, sin ?c
-        return redirect()->route('silogtran.pqrs.embed', [], 303);
+        // El NIT va cifrado (pase de 12 h): no depende de cookies, que se bloquean en iframes.
+        return redirect()->route('silogtran.pqrs.embed', ['t' => \App\Support\AccesoEmbed::pase($nit)], 303);
     }
  
     public function embed(Request $request)

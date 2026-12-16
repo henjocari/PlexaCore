@@ -10,6 +10,9 @@ class ClienteEmbed extends Model
  
     protected $fillable = ['nit', 'nombre', 'token', 'activo'];
  
-    protected $casts = ['activo' => 'boolean'];
+    protected $casts = [
+        'activo'        => 'boolean',
+        'ultimo_acceso' => 'datetime',
+    ];
 }
  

@@ -54,8 +54,38 @@ class AccesoEmbed
                 abort(403, 'El acceso venció. Vuelve a ingresar desde Silogtran.');
             }
         }
- 
+
+        self::verificarOrigen($request);
+
         return $nit;
+    }
+
+    /**
+     * Solo se acepta el POST si viene del portal de Silogtran (o de Plexa).
+     * Dominios en SILOGTRAN_EMBED_ORIGINS, separados por espacio.
+     */
+    private static function verificarOrigen(Request $request): void
+    {
+        // SILOGTRAN_EMBED_ORIGINS=* → se permite desde cualquier página
+        if (trim((string) config('silogtran.embed_origins')) === '*') {
+            return;
+        }
+
+        $origen = (string) ($request->headers->get('Origin') ?: $request->headers->get('Referer'));
+        if ($origen === '' || $origen === 'null') {
+            return; // algunos navegadores no lo envían; no se bloquea por eso
+        }
+
+        $host = strtolower((string) parse_url($origen, PHP_URL_HOST));
+        $permitidos = array_filter(array_map(
+            fn ($u) => strtolower((string) parse_url(trim($u), PHP_URL_HOST)),
+            array_merge(preg_split('/[\s,]+/', (string) config('silogtran.embed_origins')), [(string) config('app.url')])
+        ));
+
+        if (!in_array($host, $permitidos, true)) {
+            Log::warning("Portal de clientes: POST desde dominio no permitido ({$host}) IP {$request->ip()}");
+            abort(403, 'Acceso no autorizado.');
+        }
     }
  
     /* =====================================================================
@@ -138,9 +168,9 @@ class AccesoEmbed
  
     /**
      * NIT del cliente, en orden de prioridad:
-     *   1. sesión   (flujo actual: POST /portal → redirect limpio)
-     *   2. ?c=token (enlace fijo por cliente)
-     *   3. ?t=pase  (enlace cifrado temporal antiguo)
+     *   1. ?t=pase  (lo crea /portal al recibir el NIT por POST; cifrado, 12 h)
+     *   2. ?c=token (enlace fijo por cliente, opcional)
+     *   3. sesión   (respaldo)
      *   null        → formulario general sin historial
      */
     public static function nitDesdePase(Request $request): ?string
@@ -148,44 +178,39 @@ class AccesoEmbed
         if ($request->query->has('nit')) {
             abort(403, 'El NIT debe enviarse por POST.');
         }
- 
-        // 1. Sesión (cookie cifrada; el NIT no viaja en la URL)
-        $nit = self::nitDesdeSesion($request);
-        if ($nit !== null) {
-            return $nit;
+
+        // 1. Pase cifrado: no depende de cookies (Safari/Chrome las bloquean en iframes)
+        if ($request->query->has('t')) {
+            try {
+                $datos = json_decode(Crypt::decryptString((string) $request->query('t')), true);
+            } catch (\Throwable $e) {
+                abort(403, 'Acceso no autorizado.');
+            }
+
+            if (!is_array($datos) || ($datos['uso'] ?? '') !== 'portal-clientes') {
+                abort(403, 'Acceso no autorizado.');
+            }
+            if (($datos['exp'] ?? 0) < time()) {
+                abort(403, 'El acceso venció. Vuelve a ingresar desde Silogtran.');
+            }
+
+            return (string) $datos['nit'];
         }
- 
-        // 2. Enlace fijo por cliente (token opaco)
+
+        // 2. Enlace fijo por cliente (?c=token, opcional)
         if ($request->filled('c')) {
             $cliente = ClienteEmbed::where('token', (string) $request->query('c'))
                 ->where('activo', true)
                 ->first();
- 
+
             abort_if(!$cliente, 403, 'Enlace no válido o desactivado.');
- 
+
             self::registrarAcceso($cliente);
- 
+
             return (string) $cliente->nit;
         }
- 
-        // 3. Pase cifrado temporal (compatibilidad)
-        if (!$request->query->has('t')) {
-            return null;
-        }
- 
-        try {
-            $datos = json_decode(Crypt::decryptString((string) $request->query('t')), true);
-        } catch (\Throwable $e) {
-            abort(403, 'Acceso no autorizado.');
-        }
- 
-        if (!is_array($datos) || ($datos['uso'] ?? '') !== 'portal-clientes') {
-            abort(403, 'Acceso no autorizado.');
-        }
-        if (($datos['exp'] ?? 0) < time()) {
-            abort(403, 'El acceso venció. Vuelve a ingresar desde Silogtran.');
-        }
- 
-        return (string) $datos['nit'];
+
+        // 3. Sesión (respaldo)
+        return self::nitDesdeSesion($request);
     }
 }
