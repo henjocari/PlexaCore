@@ -22,8 +22,10 @@ return [
     |
     | embed_secret: clave de la firma. Vacía = se deriva del APP_KEY.
     |
-    | embed_origins: dominios que pueden mostrar la página en un iframe
-    |   (separados por espacio). Cualquier otro sitio queda bloqueado.
+    | embed_origins: dominios que pueden mostrar la página en un iframe.
+    |   "*" (por defecto) = cualquier página puede mostrarla, como un widget público.
+    |   Para restringir, lista los dominios separados por espacio; cualquier otro
+    |   sitio queda bloqueado.
     |
     */
 
@@ -31,6 +33,6 @@ return [
 
     'embed_secret' => env('SILOGTRAN_EMBED_SECRET', ''),
 
-    'embed_origins' => env('SILOGTRAN_EMBED_ORIGINS', 'https://plexa.colombiasoftware.net'),
+    'embed_origins' => env('SILOGTRAN_EMBED_ORIGINS', '*'),
 
 ];

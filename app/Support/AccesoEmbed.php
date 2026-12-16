@@ -88,6 +88,22 @@ class AccesoEmbed
         }
     }
  
+    /**
+     * Abre el formulario del cliente con la URL limpia: el NIT queda en la sesión.
+     * Dentro de un iframe (donde el navegador bloquea la cookie de sesión) se usa
+     * en cambio el pase cifrado ?t=.
+     */
+    public static function entrar(Request $request, string $nit, string $ruta): \Illuminate\Http\RedirectResponse
+    {
+        if ($request->headers->get('Sec-Fetch-Dest') === 'iframe') {
+            return redirect()->route($ruta, ['t' => self::pase($nit)], 303);
+        }
+
+        self::recordarEnSesion($request, $nit);
+
+        return redirect()->route($ruta, [], 303);
+    }
+
     /* =====================================================================
      *  CLIENTES EMBED (tabla clientes_embed)
      * ===================================================================== */
@@ -168,15 +184,29 @@ class AccesoEmbed
  
     /**
      * NIT del cliente, en orden de prioridad:
-     *   1. ?t=pase  (lo crea /portal al recibir el NIT por POST; cifrado, 12 h)
+     *   0. ?nit=    (enlace directo; se guarda en sesión y se redirige a la URL limpia)
+ *   1. ?t=pase  (lo crea /portal al recibir el NIT por POST; cifrado, 12 h)
      *   2. ?c=token (enlace fijo por cliente, opcional)
      *   3. sesión   (respaldo)
      *   null        → formulario general sin historial
      */
     public static function nitDesdePase(Request $request): ?string
     {
+        // Enlace directo ?nit=... (abierto en pestaña nueva desde Silogtran):
+        // se cambia por el pase cifrado para que el NIT desaparezca de la URL.
         if ($request->query->has('nit')) {
-            abort(403, 'El NIT debe enviarse por POST.');
+            if (config('silogtran.embed_firma') || !$request->isMethod('GET')) {
+                abort(403, 'El NIT debe enviarse por POST.');
+            }
+
+            $nit = preg_replace('/[^0-9\-]/', '', (string) $request->query('nit'));
+            if (!preg_match('/^[0-9]{5,15}(-[0-9])?$/', $nit)) {
+                abort(400, 'NIT de cliente no válido.');
+            }
+
+            throw new \Illuminate\Http\Exceptions\HttpResponseException(
+                self::entrar($request, $nit, (string) $request->route()->getName())
+            );
         }
 
         // 1. Pase cifrado: no depende de cookies (Safari/Chrome las bloquean en iframes)

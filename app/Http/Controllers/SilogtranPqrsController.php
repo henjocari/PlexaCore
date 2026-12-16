@@ -86,12 +86,8 @@ class SilogtranPqrsController extends Controller
     {
         $nit = \App\Support\AccesoEmbed::nitDesdePost($request);
  
-        // ⬅️ CAMBIO: el NIT viaja "por debajo" (cookie de sesión cifrada HttpOnly)
-        \App\Support\AccesoEmbed::recordarEnSesion($request, $nit);
- 
-        // ⬅️ CAMBIO: redirección a URL LIMPIA, sin ?nit, sin ?t, sin ?c
-        // El NIT va cifrado (pase de 12 h): no depende de cookies, que se bloquean en iframes.
-        return redirect()->route('silogtran.pqrs.embed', ['t' => \App\Support\AccesoEmbed::pase($nit)], 303);
+        // URL limpia: el NIT queda en la sesión (en un iframe, pase cifrado ?t=)
+        return \App\Support\AccesoEmbed::entrar($request, $nit, 'silogtran.pqrs.embed');
     }
  
     public function embed(Request $request)
@@ -101,8 +97,8 @@ class SilogtranPqrsController extends Controller
         // Tras radicar se vuelve aquí con ?radicado=...; solo se muestra si es de este NIT
         // (en el enlace general, si trae el sello "ok" que se generó al radicar)
         $radicadoOk = null;
-        if ($request->filled('radicado')) {
-            $radicado = (string) $request->input('radicado');
+        $radicado = (string) ($request->input('radicado') ?? $request->session()->get('embed_radicado', ''));
+        if ($radicado !== '') {
             if ($nit !== null) {
                 $radicadoOk = SilogtranPqrs::where('nit_cliente', $nit)->where('radicado', $radicado)->first();
             } elseif (hash_equals(\App\Support\FirmaEmbed::firmar('radicado:' . $radicado), (string) $request->input('ok'))) {
@@ -131,6 +127,11 @@ class SilogtranPqrsController extends Controller
  
         $pqrs = $this->radicar($request, $validator->validated(), $nit, null);
  
+        // Cliente con sesión: se vuelve a la URL limpia y el radicado viaja en la sesión
+        if ($nit !== null && !$this->parametrosEmbed($request)) {
+            return redirect()->route('silogtran.pqrs.embed')->with('embed_radicado', $pqrs->radicado);
+        }
+
         return redirect()->route('silogtran.pqrs.embed', $this->parametrosEmbed($request) + array_filter([
             'radicado' => $pqrs->radicado,
             'ok'       => $nit === null ? \App\Support\FirmaEmbed::firmar('radicado:' . $pqrs->radicado) : null,

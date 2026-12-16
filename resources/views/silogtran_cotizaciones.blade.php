@@ -516,7 +516,7 @@
                         <img src="{{ asset('img/Logo_plexa.svg') }}" alt="Plexa" class="pq-logo">
                         <span class="pq-brand-sep d-none d-sm-block"></span>
                         <div>
-                            <div class="pq-crumb">Portal de clientes / <b>Cotización de tarifas</b>@if($embed && $nitCliente)<span class="pq-nit"><i class="fas fa-building"></i> NIT {{ $nitCliente }}</span>@endif</div>
+                            <div class="pq-crumb">Portal de clientes / <b>Cotización de tarifas</b></div>
                             <h1 class="pq-title"><i class="fas fa-file-invoice-dollar"></i> Cotizar tarifas <span class="tag">PLEXA</span></h1>
                         </div>
                     </div>

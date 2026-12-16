@@ -602,7 +602,7 @@
                         <span class="pq-brand-sep d-none d-sm-block"></span>
                         <div>
                             <div class="pq-crumb">Silogtran / <b>PQRS</b>
-                                @if($embed && $nitCliente)<span class="pq-nit"><i class="fas fa-building"></i> NIT {{ $nitCliente }}</span>@endif
+                                {{-- El NIT del cliente no se muestra: viaja por debajo (sesión) --}}
                             </div>
                             <h1 class="pq-title"><i class="fas fa-headset"></i> Centro PQRS <span class="tag">SILOGTRAN</span></h1>
                         </div>
