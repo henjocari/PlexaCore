@@ -122,7 +122,7 @@ class SilogtranSyncController extends Controller
             if (in_array($tipoOp, ['PGR', 'TRANSPORTE LIQUIDO'], true) && $cantidad != 0) {
                 $tarifaValor = round($fleteRemesa / $cantidad, 0);
             } elseif (str_starts_with($tipoOp, 'GLP') && $peso != 0) {
-                $tarifaValor = round($flete  / $peso, 0);
+                $tarifaValor = round($fleteRemesa / $peso, 0);
             }
         }
 
